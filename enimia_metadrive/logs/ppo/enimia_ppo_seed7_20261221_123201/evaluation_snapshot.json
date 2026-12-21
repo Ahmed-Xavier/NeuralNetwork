@@ -1,0 +1,41 @@
+{
+  "episodes": 3,
+  "success_rate": 0.0,
+  "mean_reward": 0.7007154126437324,
+  "mean_route_completion": 0.05913084899794032,
+  "crash_rate": 0.0,
+  "off_road_rate": 1.0,
+  "scenario_seed": 0,
+  "results": [
+    {
+      "seed": 100,
+      "reward": 0.7007155699660641,
+      "length": 17,
+      "success": false,
+      "route_completion": 0.05913085092983951,
+      "crash": false,
+      "off_road": true,
+      "scenario_seed": 0
+    },
+    {
+      "seed": 101,
+      "reward": 0.700715632908569,
+      "length": 17,
+      "success": false,
+      "route_completion": 0.0591308538276883,
+      "crash": false,
+      "off_road": true,
+      "scenario_seed": 0
+    },
+    {
+      "seed": 102,
+      "reward": 0.700715035056564,
+      "length": 17,
+      "success": false,
+      "route_completion": 0.05913084223629313,
+      "crash": false,
+      "off_road": true,
+      "scenario_seed": 0
+    }
+  ]
+}

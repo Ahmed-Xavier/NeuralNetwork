@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ENIMIA // PPO Policy Inspector</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --panel-2: #161e29;
+    --border: #253142;
+    --text: #e2e8f0;
+    --muted: #8b9bb0;
+    --pos: #22d3ee;
+    --neg: #f97316;
+    --wpos: #38bdf8;
+    --wneg: #f87171;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13px;
+    overflow: hidden;
+  }
+  .app {
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 8px 14px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    flex-shrink: 0; flex-wrap: wrap;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 600; letter-spacing: 0.04em; font-size: 13px;
+  }
+  .pill {
+    font-family: var(--mono); font-size: 11px; padding: 2px 8px;
+    border-radius: 999px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--muted);
+  }
+  .pill.live { color: var(--ok); border-color: rgba(52,211,153,0.4); }
+  .pill.warn { color: var(--warn); border-color: rgba(251,191,36,0.4); }
+  .pill.phase-opt { color: var(--neg); border-color: rgba(249,115,22,0.5); }
+  .pill.phase-roll { color: var(--pos); border-color: rgba(34,211,238,0.4); }
+  .tabs {
+    display: flex; gap: 4px; background: var(--bg); padding: 3px;
+    border-radius: 6px; border: 1px solid var(--border);
+  }
+  .tab {
+    background: transparent; color: var(--muted); border: none;
+    padding: 5px 12px; border-radius: 4px; cursor: pointer;
+    font-size: 12px; font-weight: 500;
+  }
+  .tab.active {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .controls {
+    display: flex; align-items: center; gap: 10px;
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  button.btn {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 4px;
+    padding: 4px 10px; cursor: pointer; font-size: 11px;
+    font-family: var(--mono);
+  }
+  button.btn:hover { border-color: var(--pos); }
+  button.btn.paused { border-color: var(--warn); color: var(--warn); }
+  .meta-bar {
+    display: flex; align-items: center; gap: 16px;
+    padding: 5px 14px; background: #0e131b;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    flex-shrink: 0; flex-wrap: wrap;
+  }
+  .meta-bar b { color: var(--text); font-weight: 500; }
+  .scrubber { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .scrubber input[type=range] { width: 140px; accent-color: var(--pos); }
+
+  main { flex: 1; min-height: 0; position: relative; }
+  .view { display: none; width: 100%; height: 100%; }
+  .view.active { display: flex; }
+
+  /* View A: Animated Network */
+  #view-network { flex-direction: row; }
+  .net-stage { flex: 1; position: relative; min-width: 0; background: var(--bg); }
+  #net-canvas { width: 100%; height: 100%; display: block; }
+  .net-toolbar {
+    position: absolute; top: 10px; left: 12px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: rgba(18,24,33,0.9); border: 1px solid var(--border);
+    padding: 6px 10px; border-radius: 6px; font-size: 11px;
+    font-family: var(--mono); color: var(--muted);
+  }
+  .net-toolbar select, .net-toolbar input[type=range] {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; font-family: var(--mono); font-size: 11px;
+  }
+  .net-legend {
+    position: absolute; bottom: 10px; left: 12px;
+    display: flex; gap: 14px; align-items: center;
+    background: rgba(18,24,33,0.9); border: 1px solid var(--border);
+    padding: 5px 10px; border-radius: 6px; font-size: 11px; color: var(--muted);
+  }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+  .line-sw { display: inline-block; width: 14px; height: 3px; margin-right: 4px; vertical-align: middle; }
+  .net-sidebar {
+    width: 300px; flex-shrink: 0; background: var(--panel);
+    border-left: 1px solid var(--border); padding: 10px 12px;
+    overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+  }
+
+  /* View B: Technical Dashboard */
+  #view-dashboard {
+    overflow-y: auto; padding: 12px;
+    display: none;
+  }
+  #view-dashboard.active {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 10px; align-content: start;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .card h3 {
+    margin: 0; font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .span-4 { grid-column: span 4; }
+  .span-5 { grid-column: span 5; }
+  .span-6 { grid-column: span 6; }
+  .span-7 { grid-column: span 7; }
+  .span-8 { grid-column: span 8; }
+  .span-12 { grid-column: span 12; }
+  @media (max-width: 1100px) {
+    .span-4, .span-5, .span-6, .span-7, .span-8 { grid-column: span 12; }
+  }
+
+  .kv-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px; font-family: var(--mono); font-size: 11px;
+  }
+  .kv { display: flex; justify-content: space-between; border-bottom: 1px solid #1b2432; padding: 2px 0; }
+  .kv span:first-child { color: var(--muted); }
+  .kv span:last-child { color: var(--text); font-weight: 500; }
+
+  .obs-group-title {
+    font-family: var(--mono); font-size: 11px; color: var(--pos);
+    margin-top: 4px; margin-bottom: 2px;
+  }
+  .obs-list {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 10px; font-family: var(--mono); font-size: 11px;
+  }
+  .obs-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 2px 4px; background: var(--panel-2); border-radius: 3px;
+  }
+  .obs-bar-wrap { width: 46px; height: 6px; background: #0b0f14; border-radius: 2px; position: relative; overflow: hidden; }
+  .obs-bar { position: absolute; top: 0; height: 100%; }
+
+  canvas.heatmap {
+    width: 100%; height: 42px; background: #0b0f14;
+    border: 1px solid var(--border); border-radius: 4px; cursor: crosshair;
+  }
+  canvas.weight-canvas {
+    width: 100%; height: 220px; background: #0b0f14;
+    border: 1px solid var(--border); border-radius: 4px; cursor: crosshair;
+  }
+  .mono-box {
+    font-family: var(--mono); font-size: 11px; color: var(--text);
+    background: #0b0f14; border: 1px solid var(--border);
+    border-radius: 4px; padding: 6px 8px; line-height: 1.45;
+  }
+  .action-table {
+    width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11px;
+  }
+  .action-table th, .action-table td {
+    text-align: left; padding: 4px 6px; border-bottom: 1px solid #1e2836;
+  }
+  .action-table th { color: var(--muted); font-weight: 500; }
+  .sep-badge {
+    font-family: var(--mono); font-size: 10px; padding: 1px 6px;
+    border-radius: 3px; border: 1px solid var(--border);
+  }
+  .sep-actor { color: var(--pos); border-color: rgba(34,211,238,0.4); }
+  .sep-critic { color: #c084fc; border-color: rgba(192,132,252,0.4); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <span>ENIMIA // PPO POLICY INSPECTOR</span>
+      <span id="conn-pill" class="pill warn">WAITING</span>
+      <span id="phase-pill" class="pill">--</span>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-view="network">Animated Network</button>
+      <button class="tab" data-view="dashboard">Technical Dashboard</button>
+    </div>
+    <div class="controls">
+      <button id="btn-pause" class="btn">PAUSE</button>
+      <span id="fps-readout">0.0 snap/s</span>
+    </div>
+  </header>
+
+  <div class="meta-bar">
+    <span>STEP: <b id="m-step">--</b></span>
+    <span>SEQ: <b id="m-seq">--</b></span>
+    <span>WEIGHTS: <b id="m-wver">v--</b></span>
+    <span>TIME: <b id="m-time">--</b></span>
+    <span>POLICY: <b id="m-arch">--</b></span>
+    <div class="scrubber">
+      <span>HISTORY:</span>
+      <input id="hist-range" type="range" min="0" max="0" value="0" />
+      <span id="hist-label">0 / 0</span>
+    </div>
+  </div>
+
+  <main>
+    <!-- VIEW A: ANIMATED NETWORK -->
+    <section id="view-network" class="view active">
+      <div class="net-stage">
+        <canvas id="net-canvas"></canvas>
+        <div class="net-toolbar">
+          <label>Top-K edges/layer:
+            <input id="topk-slider" type="range" min="40" max="600" step="20" value="220" />
+            <span id="topk-val">220</span>
+          </label>
+          <label>Filter:
+            <select id="edge-filter">
+              <option value="all">Strong + &amp; -</option>
+              <option value="pos">Positive weights (+)</option>
+              <option value="neg">Negative weights (-)</option>
+            </select>
+          </label>
+        </div>
+        <div class="net-legend">
+          <span><i class="dot" style="background:var(--pos)"></i>Activation &gt; 0</span>
+          <span><i class="dot" style="background:var(--neg)"></i>Activation &lt; 0</span>
+          <span><i class="dot" style="background:#334155"></i>Near 0</span>
+          <span><i class="line-sw" style="background:var(--wpos)"></i>Weight &gt; 0</span>
+          <span><i class="line-sw" style="background:var(--wneg)"></i>Weight &lt; 0</span>
+        </div>
+      </div>
+      <aside class="net-sidebar">
+        <div class="card">
+          <h3>Selected / Hovered Element</h3>
+          <div id="net-inspect" class="mono-box">Hover or click any neuron or connection to inspect its exact value.</div>
+        </div>
+        <div class="card">
+          <h3>Actor Output &amp; Action Pipeline</h3>
+          <div id="net-actions" class="mono-box">Waiting for snapshot...</div>
+        </div>
+        <div class="card">
+          <h3>Vehicle Telemetry</h3>
+          <div id="net-telemetry" class="kv-grid"></div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- VIEW B: TECHNICAL DASHBOARD -->
+    <section id="view-dashboard" class="view">
+      <div class="card span-6">
+        <h3>Grouped Observation Inputs (29) <span class="sep-badge sep-actor">EXTRACTOR INPUT</span></h3>
+        <div id="dash-obs"></div>
+      </div>
+
+      <div class="card span-6">
+        <h3>Policy Output &amp; Action Pipeline <span class="sep-badge sep-actor">ACTOR</span></h3>
+        <table class="action-table">
+          <thead><tr><th>Stage</th><th>Steering</th><th>Target Speed / Accel</th></tr></thead>
+          <tbody id="dash-actions"></tbody>
+        </table>
+        <h3>Training &amp; Episode Status</h3>
+        <div id="dash-status" class="kv-grid"></div>
+      </div>
+
+      <div class="card span-6">
+        <h3>Actor Hidden Activations (Post-Tanh) <span class="sep-badge sep-actor">ACTOR</span></h3>
+        <div id="actor-heatmaps"></div>
+        <div id="actor-hm-hover" class="mono-box">Hover activation heatmap cell to inspect neuron index &amp; value.</div>
+      </div>
+
+      <div class="card span-6">
+        <h3>Critic Hidden Activations &amp; Value <span class="sep-badge sep-critic">CRITIC (SEPARATE)</span></h3>
+        <div id="critic-heatmaps"></div>
+        <div id="critic-hm-hover" class="mono-box">Hover critic heatmap cell to inspect neuron index &amp; value.</div>
+      </div>
+
+      <div class="card span-7">
+        <h3>Weight Matrix Inspector
+          <span>
+            <select id="weight-layer-select" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;font-family:var(--mono);font-size:11px;padding:2px 6px;"></select>
+          </span>
+        </h3>
+        <div id="weight-dims" class="mono-box">No weights loaded yet.</div>
+        <canvas id="weight-canvas" class="weight-canvas"></canvas>
+        <div id="weight-hover" class="mono-box">Hover matrix cell to inspect (out, in, weight, bias).</div>
+      </div>
+
+      <div class="card span-5">
+        <h3>Vehicle Telemetry &amp; Reward Components</h3>
+        <div id="dash-telemetry" class="kv-grid"></div>
+        <h3 style="margin-top:6px;">Reward Breakdown</h3>
+        <div id="dash-rewards" class="kv-grid"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const history = [];
+  const MAX_HISTORY = 120;
+  let paused = false;
+  let activeView = "network";
+  let currentSnap = null;
+  let cachedWeights = null;
+  let cachedArch = null;
+  let snapTimes = [];
+  let selectedItem = null;
+  let hoverItem = null;
+  let hitNeurons = [];
+  let hitEdges = [];
+
+  const $ = (id) => document.getElementById(id);
+  const fmt = (v, d = 4) => (v === null || v === undefined || Number.isNaN(v)) ? "--" : Number(v).toFixed(d);
+
+  // Tab switching
+  function setView(view) {
+    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+    activeView = view;
+    $("view-network").classList.toggle("active", activeView === "network");
+    $("view-dashboard").classList.toggle("active", activeView === "dashboard");
+    if (currentSnap) renderAll();
+  }
+  document.querySelectorAll(".tab").forEach(btn => {
+    btn.addEventListener("click", () => setView(btn.dataset.view));
+  });
+  const initView = new URLSearchParams(location.search).get("view");
+  if (initView === "dashboard" || initView === "network") setView(initView);
+
+  // Pause / Resume
+  $("btn-pause").addEventListener("click", () => {
+    paused = !paused;
+    $("btn-pause").textContent = paused ? "RESUME" : "PAUSE";
+    $("btn-pause").classList.toggle("paused", paused);
+    if (!paused && history.length > 0) {
+      $("hist-range").value = history.length - 1;
+      selectHistory(history.length - 1);
+    }
+  });
+
+  // Scrubber
+  $("hist-range").addEventListener("input", (e) => {
+    if (!paused) {
+      paused = true;
+      $("btn-pause").textContent = "RESUME";
+      $("btn-pause").classList.add("paused");
+    }
+    selectHistory(Number(e.target.value));
+  });
+
+  function selectHistory(idx) {
+    if (idx < 0 || idx >= history.length) return;
+    currentSnap = history[idx];
+    $("hist-label").textContent = `${idx + 1} / ${history.length}`;
+    renderAll();
+  }
+
+  $("topk-slider").addEventListener("input", () => {
+    $("topk-val").textContent = $("topk-slider").value;
+    if (currentSnap) drawNetwork();
+  });
+  $("edge-filter").addEventListener("change", () => {
+    if (currentSnap) drawNetwork();
+  });
+  $("weight-layer-select").addEventListener("change", () => {
+    if (cachedWeights) drawWeightMatrix();
+  });
+
+  function setConn(text, cls) {
+    const el = $("conn-pill");
+    el.textContent = text;
+    el.className = "pill " + cls;
+  }
+
+  function connectWS() {
+    const params = new URLSearchParams(location.search);
+    const wsPort = params.get("ws_port") || "8765";
+    const host = location.hostname || "127.0.0.1";
+    const ws = new WebSocket(`ws://${host}:${wsPort}/view`);
+    ws.onopen = () => setConn("LIVE", "live");
+    ws.onclose = () => { setConn("RECONNECTING", "warn"); setTimeout(connectWS, 1000); };
+    ws.onerror = () => { try { ws.close(); } catch (_) {} };
+    ws.onmessage = (ev) => {
+      try {
+        const snap = JSON.parse(ev.data);
+        if (snap.weights) {
+          cachedWeights = snap.weights;
+          populateWeightSelect();
+        }
+        if (snap.architecture) cachedArch = snap.architecture;
+        snap._weightsRef = cachedWeights;
+        snap._archRef = cachedArch;
+
+        history.push(snap);
+        if (history.length > MAX_HISTORY) history.shift();
+        const now = performance.now();
+        snapTimes.push(now);
+        snapTimes = snapTimes.filter(t => now - t < 2000);
+        $("fps-readout").textContent = `${(snapTimes.length / 2).toFixed(1)} snap/s`;
+
+        $("hist-range").max = Math.max(0, history.length - 1);
+        if (!paused) {
+          $("hist-range").value = history.length - 1;
+          $("hist-label").textContent = `${history.length} / ${history.length}`;
+          currentSnap = snap;
+          renderAll();
+        } else {
+          $("hist-label").textContent = `${Number($("hist-range").value) + 1} / ${history.length}`;
+        }
+      } catch (e) { console.error(e); }
+    };
+  }
+
+  function renderAll() {
+    if (!currentSnap) return;
+    const s = currentSnap;
+    $("m-step").textContent = s.step;
+    $("m-seq").textContent = s.sequence;
+    $("m-wver").textContent = `v${s.weight_version ?? 1}`;
+    $("m-time").textContent = new Date(s.timestamp * 1000).toLocaleTimeString();
+    const arch = s._archRef || cachedArch;
+    if (arch) {
+      const dims = [arch.features_dim, ...arch.actor_layers.map(l => l.out_features)];
+      $("m-arch").textContent = `${arch.policy_class} (${dims.join("→")})`;
+    }
+    const ph = $("phase-pill");
+    ph.textContent = (s.phase || "unknown").toUpperCase();
+    ph.className = "pill " + (s.phase === "optimization" ? "phase-opt" : "phase-roll");
+
+    if (activeView === "network") {
+      drawNetwork();
+      renderNetSidebar();
+    } else {
+      renderDashboard();
+    }
+  }
+
+  // ---- VIEW A: ANIMATED NEURAL NETWORK ----
+  function getNetworkLayers(snap) {
+    const layers = [];
+    const inputVals = snap.input || [];
+    const labels = snap.input_labels || inputVals.map((_, i) => `in[${i}]`);
+    layers.push({ name: "CombinedExtractor (29)", acts: inputVals, labels });
+    (snap.actor_hidden || []).forEach((acts, idx) => {
+      layers.push({
+        name: `Actor Hidden ${idx + 1} (Tanh, ${acts.length})`,
+        acts,
+        labels: acts.map((_, i) => `actor_h${idx + 1}[${i}]`)
+      });
+    });
+    const outActs = snap.policy_mean || [];
+    layers.push({
+      name: "Policy Mean (action_net)",
+      acts: outActs,
+      labels: ["steer_mean", "speed_frac_mean"]
+    });
+    return layers;
+  }
+
+  function getActorWeightMatrices(snap) {
+    const w = snap._weightsRef || cachedWeights;
+    if (!w) return [];
+    const mats = [...(w.actor || []), ...(w.action_mean || [])];
+    return mats;
+  }
+
+  function actColor(val) {
+    const mag = Math.min(1, Math.abs(val));
+    if (mag < 0.04) return "rgba(71, 85, 105, 0.55)";
+    if (val >= 0) return `rgba(34, 211, 238, ${0.25 + 0.75 * mag})`;
+    return `rgba(249, 115, 22, ${0.25 + 0.75 * mag})`;
+  }
+
+  function drawNetwork() {
+    const canvas = $("net-canvas");
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(300, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(240, Math.floor(rect.height * dpr));
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    const W = rect.width, H = rect.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const s = currentSnap;
+    const layers = getNetworkLayers(s);
+    const mats = getActorWeightMatrices(s);
+    const padLeft = 175, padRight = 155, padTop = 68, padBot = 52;
+    const usableW = Math.max(100, W - padLeft - padRight);
+    const usableH = Math.max(100, H - padTop - padBot);
+
+    const positions = layers.map((layer, li) => {
+      const x = padLeft + (layers.length === 1 ? usableW / 2 : (li / (layers.length - 1)) * usableW);
+      const n = layer.acts.length;
+      const stepY = usableH / Math.max(1, n);
+      return layer.acts.map((val, ni) => ({
+        li, ni, val,
+        label: layer.labels[ni] || `${li}:${ni}`,
+        x,
+        y: padTop + (n === 1 ? usableH / 2 : (ni + 0.5) * stepY)
+      }));
+    });
+
+    // Draw connections (Top-K strongest by |w| per layer pair)
+    const topK = Number($("topk-slider").value);
+    const filterMode = $("edge-filter").value;
+    hitEdges = [];
+
+    for (let li = 0; li < mats.length && li + 1 < positions.length; li++) {
+      const mat = mats[li].weight; // [out][in]
+      const src = positions[li];
+      const dst = positions[li + 1];
+      const focusNode = (selectedItem && selectedItem.type === "neuron") ? selectedItem.data :
+                        (hoverItem && hoverItem.type === "neuron") ? hoverItem.data : null;
+
+      let candidates = [];
+      for (let o = 0; o < mat.length && o < dst.length; o++) {
+        const row = mat[o];
+        for (let i = 0; i < row.length && i < src.length; i++) {
+          const w = row[i];
+          if (filterMode === "pos" && w <= 0) continue;
+          if (filterMode === "neg" && w >= 0) continue;
+          if (focusNode) {
+            const matches = (focusNode.li === li && focusNode.ni === i) || (focusNode.li === li + 1 && focusNode.ni === o);
+            if (!matches) continue;
+          }
+          candidates.push({ li, i, o, w, aw: Math.abs(w) });
+        }
+      }
+      candidates.sort((a, b) => b.aw - a.aw);
+      if (!focusNode && candidates.length > topK) candidates = candidates.slice(0, topK);
+      const maxW = candidates.length ? candidates[0].aw || 1 : 1;
+
+      for (const e of candidates) {
+        const p1 = src[e.i], p2 = dst[e.o];
+        const norm = Math.min(1, e.aw / Math.max(0.15, maxW));
+        const isHot = (hoverItem && hoverItem.type === "edge" && hoverItem.data.li === e.li && hoverItem.data.i === e.i && hoverItem.data.o === e.o);
+        ctx.strokeStyle = e.w >= 0
+          ? `rgba(56, 189, 248, ${isHot ? 0.95 : 0.12 + 0.55 * norm})`
+          : `rgba(248, 113, 113, ${isHot ? 0.95 : 0.12 + 0.55 * norm})`;
+        ctx.lineWidth = isHot ? 2.5 : (0.5 + 1.8 * norm);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        hitEdges.push({ ...e, x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, layerName: mats[li].name });
+      }
+    }
+
+    // Draw neurons
+    hitNeurons = [];
+    positions.forEach((nodes, li) => {
+      const n = nodes.length;
+      const baseR = n > 64 ? 2.3 : n > 16 ? 4.2 : 8.5;
+      // Layer title
+      ctx.fillStyle = "#8b9bb0";
+      ctx.font = "11px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(layers[li].name, nodes[0].x, 54);
+
+      for (const node of nodes) {
+        const mag = Math.min(1.5, Math.abs(node.val));
+        const r = baseR * (0.85 + 0.55 * Math.min(1, mag));
+        const isSel = (selectedItem && selectedItem.type === "neuron" && selectedItem.data.li === node.li && selectedItem.data.ni === node.ni);
+        const isHov = (hoverItem && hoverItem.type === "neuron" && hoverItem.data.li === node.li && hoverItem.data.ni === node.ni);
+
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = actColor(node.val);
+        ctx.fill();
+        if (isSel || isHov) {
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+        }
+        if (n <= 30) {
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "10px ui-monospace, monospace";
+          ctx.textAlign = li === 0 ? "right" : "left";
+          const tx = li === 0 ? node.x - r - 5 : node.x + r + 5;
+          const lbl = li === 0 ? `${node.label} (${fmt(node.val, 2)})` : `${node.label}: ${fmt(node.val, 3)}`;
+          ctx.fillText(lbl, tx, node.y + 3);
+        }
+        hitNeurons.push({ ...node, r: Math.max(5, r + 2) });
+      }
+    });
+  }
+
+  function distToSeg(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (!len2) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function pickNetworkItem(mx, my) {
+    for (const n of hitNeurons) {
+      if (Math.hypot(mx - n.x, my - n.y) <= n.r) return { type: "neuron", data: n };
+    }
+    let best = null, bestD = 5;
+    for (const e of hitEdges) {
+      const d = distToSeg(mx, my, e.x1, e.y1, e.x2, e.y2);
+      if (d < bestD) { bestD = d; best = { type: "edge", data: e }; }
+    }
+    return best;
+  }
+
+  $("net-canvas").addEventListener("mousemove", (ev) => {
+    const r = ev.target.getBoundingClientRect();
+    hoverItem = pickNetworkItem(ev.clientX - r.left, ev.clientY - r.top);
+    updateNetInspect();
+    if (currentSnap) drawNetwork();
+  });
+  $("net-canvas").addEventListener("click", (ev) => {
+    const r = ev.target.getBoundingClientRect();
+    const hit = pickNetworkItem(ev.clientX - r.left, ev.clientY - r.top);
+    selectedItem = (hit && selectedItem && hit.type === selectedItem.type &&
+      JSON.stringify(hit.data) === JSON.stringify(selectedItem.data)) ? null : hit;
+    updateNetInspect();
+    if (currentSnap) drawNetwork();
+  });
+
+  function updateNetInspect() {
+    const item = hoverItem || selectedItem;
+    if (!item) {
+      $("net-inspect").textContent = "Hover or click any neuron or connection to inspect its exact value.";
+      return;
+    }
+    if (item.type === "neuron") {
+      const n = item.data;
+      $("net-inspect").innerHTML =
+        `<b>NEURON</b> ${n.label}<br>Layer: ${n.li} | Index: ${n.ni}<br>Activation: <b>${fmt(n.val, 6)}</b>`;
+    } else {
+      const e = item.data;
+      $("net-inspect").innerHTML =
+        `<b>CONNECTION</b> (${e.layerName})<br>From unit ${e.i} → To unit ${e.o}<br>Weight: <b>${fmt(e.w, 6)}</b>`;
+    }
+  }
+
+  function renderNetSidebar() {
+    const s = currentSnap;
+    const pm = s.policy_mean || [0, 0];
+    const det = s.deterministic_action || [0, 0];
+    const sf = s.safety_filtered_action;
+    const vc = s.vehicle_control_action;
+    $("net-actions").innerHTML =
+      `Policy Mean (raw): [${fmt(pm[0],3)}, ${fmt(pm[1],3)}]<br>` +
+      `SB3 Clipped Det.:  [${fmt(det[0],3)}, ${fmt(det[1],3)}]<br>` +
+      `Safety-Filtered:   ${sf ? `[${fmt(sf[0],3)}, ${fmt(sf[1],3)}]` : "--"}<br>` +
+      `Vehicle Control:   ${vc ? `[${fmt(vc[0],3)}, ${fmt(vc[1],3)}]` : "--"}<br>` +
+      `Critic Value V(s): ${fmt(s.critic_value, 4)}`;
+
+    const t = s.telemetry || {};
+    const rows = [
+      ["Speed", `${fmt(t.speed_kmh, 1)} km/h`],
+      ["Target Spd", `${fmt(t.target_speed_kmh, 1)} km/h`],
+      ["Lat Offset", `${fmt(t.lateral_offset_m, 2)} m`],
+      ["Heading Err", `${fmt(t.heading_error_deg, 1)}°`],
+      ["Route Comp", `${fmt((t.route_completion || 0) * 100, 1)}%`],
+      ["Safety", t.safety_intervened ? "INTERVENED" : "PASS"],
+      ["Reward", fmt(t.reward, 4)],
+      ["Ep Reward", fmt(t.episode_reward, 2)]
+    ];
+    $("net-telemetry").innerHTML = rows.map(([k, v]) =>
+      `<div class="kv"><span>${k}</span><span>${v}</span></div>`
+    ).join("");
+  }
+
+  // ---- VIEW B: TECHNICAL DASHBOARD ----
+  function renderDashboard() {
+    const s = currentSnap;
+    // 1. Grouped Observation Inputs
+    const groups = s.observation_groups || {};
+    const obsOrder = ["vehicle", "map_lookahead", "waypoint_guidance"];
+    const labelsByGroup = {
+      vehicle: ["world_x/500m","world_y/500m","sin_heading","cos_heading","speed/12mps","steer/12.03deg","yaw_rate/2radps","roll/pi","lateral/6m","heading_error/pi","route_progress"],
+      map_lookahead: [5,10,20,30,50].flatMap(d => [`${d}m_fwd`, `${d}m_left`]),
+      waypoint_guidance: ["next_fwd","next_left","next_dist","next_bearing","dest_fwd","dest_left","dest_dist","dest_bearing"]
+    };
+    let obsHtml = "";
+    for (const g of obsOrder) {
+      const vals = groups[g] || [];
+      const lbls = labelsByGroup[g] || [];
+      obsHtml += `<div class="obs-group-title">${g} (${vals.length})</div><div class="obs-list">`;
+      vals.forEach((v, i) => {
+        const pct = Math.min(50, Math.abs(v) * 50);
+        const left = v >= 0 ? 50 : 50 - pct;
+        const col = v >= 0 ? "var(--pos)" : "var(--neg)";
+        obsHtml += `<div class="obs-item"><span>${lbls[i] || i}</span>` +
+          `<div style="display:flex;align-items:center;gap:6px;">` +
+          `<div class="obs-bar-wrap"><div class="obs-bar" style="left:${left}%;width:${pct}%;background:${col}"></div></div>` +
+          `<span>${fmt(v, 3)}</span></div></div>`;
+      });
+      obsHtml += `</div>`;
+    }
+    $("dash-obs").innerHTML = obsHtml;
+
+    // 2. Action pipeline table
+    const pm = s.policy_mean || [0, 0];
+    const ls = s.log_std || [0, 0];
+    const std = s.policy_std || [Math.exp(ls[0]), Math.exp(ls[1])];
+    const det = s.deterministic_action || [0, 0];
+    const tr = s.training_policy_action;
+    const sf = s.safety_filtered_action;
+    const vc = s.vehicle_control_action;
+    const actRows = [
+      ["1. Policy Mean (action_net)", fmt(pm[0],4), fmt(pm[1],4)],
+      ["2. Policy Std (exp log_std)", fmt(std[0],4), fmt(std[1],4)],
+      ["3. Deterministic (SB3 clipped)", fmt(det[0],4), fmt(det[1],4)],
+      ["4. Sampled Rollout Action", tr ? fmt(tr[0],4) : "--", tr ? fmt(tr[1],4) : "--"],
+      ["5. Safety-Filtered Action", sf ? fmt(sf[0],4) : "--", sf ? fmt(sf[1],4) : "--"],
+      ["6. Vehicle Control [steer, accel]", vc ? fmt(vc[0],4) : "--", vc ? fmt(vc[1],4) : "--"]
+    ];
+    $("dash-actions").innerHTML = actRows.map(r =>
+      `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`
+    ).join("");
+
+    // 3. Training & Episode Status
+    const t = s.telemetry || {};
+    const statusRows = [
+      ["Phase", s.phase || "--"],
+      ["Timestep", s.step],
+      ["Weight Version", `v${s.weight_version ?? 1}`],
+      ["Episode Index", t.episode_index ?? "--"],
+      ["Episode Reward", fmt(t.episode_reward, 3)],
+      ["Episode Length", t.episode_length ?? "--"],
+      ["Critic Value V(s)", fmt(s.critic_value, 4)],
+      ["Safety Status", t.safety_intervened ? `INTERVENED (${(t.safety_constraints||[]).join(",")})` : "PASS"]
+    ];
+    $("dash-status").innerHTML = statusRows.map(([k, v]) =>
+      `<div class="kv"><span>${k}</span><span>${v}</span></div>`
+    ).join("");
+
+    // 4. Actor & Critic Heatmaps
+    renderHeatmapSection("actor-heatmaps", "actor-hm-hover", s.actor_hidden || [], "actor");
+    renderHeatmapSection("critic-heatmaps", "critic-hm-hover", s.critic_hidden || [], "critic");
+
+    // 5. Weight Matrix
+    if (cachedWeights) drawWeightMatrix();
+
+    // 6. Telemetry & Rewards
+    const telRows = [
+      ["Speed (km/h)", fmt(t.speed_kmh, 2)],
+      ["Speed (m/s)", fmt(t.speed_mps, 2)],
+      ["Target Speed", `${fmt(t.target_speed_kmh, 2)} km/h`],
+      ["Throttle/Brake", fmt(t.throttle_brake, 3)],
+      ["Lateral Offset", `${fmt(t.lateral_offset_m, 3)} m`],
+      ["Heading Error", `${fmt(t.heading_error_deg, 2)}°`],
+      ["Route Completion", `${fmt((t.route_completion || 0) * 100, 2)}%`],
+      ["Route Progress", `${fmt(t.route_progress_m, 1)} m`],
+      ["Override Mag", fmt(t.safety_override_magnitude, 4)],
+      ["Current Reward", fmt(t.reward, 4)]
+    ];
+    $("dash-telemetry").innerHTML = telRows.map(([k, v]) =>
+      `<div class="kv"><span>${k}</span><span>${v}</span></div>`
+    ).join("");
+
+    const rc = t.reward_components || {};
+    $("dash-rewards").innerHTML = Object.entries(rc).map(([k, v]) =>
+      `<div class="kv"><span>${k}</span><span>${fmt(v, 4)}</span></div>`
+    ).join("");
+  }
+
+  function renderHeatmapSection(containerId, hoverId, layers, prefix) {
+    const container = $(containerId);
+    if (container.dataset.count !== String(layers.length)) {
+      container.dataset.count = String(layers.length);
+      container.innerHTML = layers.map((arr, idx) =>
+        `<div style="font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:2px;">${prefix}_hidden_${idx + 1} (${arr.length})</div>` +
+        `<canvas class="heatmap" data-layer="${idx}"></canvas>`
+      ).join("");
+      container.querySelectorAll("canvas.heatmap").forEach(cv => {
+        cv.addEventListener("mousemove", (ev) => {
+          const idx = Number(cv.dataset.layer);
+          const arr = (prefix === "actor" ? currentSnap?.actor_hidden : currentSnap?.critic_hidden)?.[idx] || [];
+          if (!arr.length) return;
+          const r = cv.getBoundingClientRect();
+          const cell = Math.min(arr.length - 1, Math.max(0, Math.floor(((ev.clientX - r.left) / r.width) * arr.length)));
+          $(hoverId).textContent = `${prefix}_hidden_${idx + 1}[${cell}] = ${fmt(arr[cell], 6)}`;
+        });
+      });
+    }
+    const canvases = container.querySelectorAll("canvas.heatmap");
+    layers.forEach((arr, idx) => {
+      const cv = canvases[idx];
+      if (!cv || !arr.length) return;
+      const w = cv.clientWidth || 400, h = cv.clientHeight || 42;
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext("2d");
+      const cw = w / arr.length;
+      for (let i = 0; i < arr.length; i++) {
+        const v = arr[i];
+        const mag = Math.min(1, Math.abs(v));
+        ctx.fillStyle = v >= 0
+          ? `rgba(34, 211, 238, ${0.08 + 0.92 * mag})`
+          : `rgba(249, 115, 22, ${0.08 + 0.92 * mag})`;
+        ctx.fillRect(i * cw, 0, Math.ceil(cw), h);
+      }
+    });
+  }
+
+  function getAllWeightLayers() {
+    if (!cachedWeights) return [];
+    const list = [];
+    (cachedWeights.actor || []).forEach(l => list.push({ id: `actor.${l.name}`, label: `Actor ${l.name} (${l.out_features}×${l.in_features})`, ...l }));
+    (cachedWeights.action_mean || []).forEach(l => list.push({ id: `action_mean`, label: `Actor action_net (${l.out_features}×${l.in_features})`, ...l }));
+    (cachedWeights.critic || []).forEach(l => list.push({ id: `critic.${l.name}`, label: `Critic ${l.name} (${l.out_features}×${l.in_features})`, ...l }));
+    (cachedWeights.value || []).forEach(l => list.push({ id: `value_net`, label: `Critic value_net (${l.out_features}×${l.in_features})`, ...l }));
+    return list;
+  }
+
+  function populateWeightSelect() {
+    const sel = $("weight-layer-select");
+    const prev = sel.value;
+    const layers = getAllWeightLayers();
+    sel.innerHTML = layers.map(l => `<option value="${l.id}">${l.label}</option>`).join("");
+    if (prev && layers.some(l => l.id === prev)) sel.value = prev;
+  }
+
+  function drawWeightMatrix() {
+    const layers = getAllWeightLayers();
+    const selId = $("weight-layer-select").value;
+    const layer = layers.find(l => l.id === selId) || layers[0];
+    if (!layer) return;
+    const W = layer.weight, B = layer.bias || [];
+    const rows = W.length, cols = rows ? W[0].length : 0;
+    $("weight-dims").textContent = `${layer.label} | Matrix: ${rows} × ${cols} | Biases: ${B.length} | Version: v${currentSnap?.weight_version ?? 1}`;
+
+    const cv = $("weight-canvas");
+    const cw = cv.clientWidth || 500, ch = cv.clientHeight || 220;
+    cv.width = cw; cv.height = ch;
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cw, ch);
+
+    let maxAbs = 1e-6;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const a = Math.abs(W[r][c]); if (a > maxAbs) maxAbs = a;
+    }
+    const cellW = cw / Math.max(1, cols);
+    const cellH = ch / Math.max(1, rows);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const v = W[r][c];
+        const norm = Math.min(1, Math.abs(v) / maxAbs);
+        ctx.fillStyle = v >= 0
+          ? `rgba(56, 189, 248, ${0.06 + 0.94 * norm})`
+          : `rgba(248, 113, 113, ${0.06 + 0.94 * norm})`;
+        ctx.fillRect(c * cellW, r * cellH, Math.ceil(cellW), Math.ceil(cellH));
+      }
+    }
+  }
+
+  $("weight-canvas").addEventListener("mousemove", (ev) => {
+    const layers = getAllWeightLayers();
+    const layer = layers.find(l => l.id === $("weight-layer-select").value) || layers[0];
+    if (!layer) return;
+    const W = layer.weight, B = layer.bias || [];
+    const rows = W.length, cols = rows ? W[0].length : 0;
+    const r = ev.target.getBoundingClientRect();
+    const row = Math.min(rows - 1, Math.max(0, Math.floor(((ev.clientY - r.top) / r.height) * rows)));
+    const col = Math.min(cols - 1, Math.max(0, Math.floor(((ev.clientX - r.left) / r.width) * cols)));
+    $("weight-hover").textContent = `${layer.id} [out=${row}, in=${col}] weight=${fmt(W[row][col], 6)} | bias[${row}]=${fmt(B[row], 6)}`;
+  });
+
+  window.addEventListener("resize", () => { if (currentSnap && activeView === "network") drawNetwork(); });
+  connectWS();
+})();
+</script>
+</body>
+</html>
