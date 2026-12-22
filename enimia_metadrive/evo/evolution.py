@@ -59,7 +59,10 @@ class EvolutionState:
 
     def __init__(self, cfg: EvoConfig, out_dir: Optional[str] = None) -> None:
         self.cfg = cfg
-        self.out_dir = out_dir or cfg.out_dir
+        # Sanitize out_dir: use provided out_dir or fall back to cfg.out_dir,
+        # but strip any trailing garbage that could make the path invalid
+        raw_out_dir = (out_dir or cfg.out_dir)
+        self.out_dir = raw_out_dir.rstrip(' "\'') if raw_out_dir else (cfg.out_dir or "evo/runs/default")
         self.generation = 0
         self.best_fitness = -float("inf")
         self.best_genome: Optional[np.ndarray] = None

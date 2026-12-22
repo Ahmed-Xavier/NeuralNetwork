@@ -297,6 +297,10 @@ class WorkerPool:
             )
             p.start()
             self.procs.append(p)
+            # Stagger worker startup to avoid memory allocation spikes
+            # Each MetaDrive worker needs ~300-400MB for map/textures
+            if wid < self.cfg.pop_size - 1:
+                time.sleep(0.5)
 
         ready = 0
         while ready < self.cfg.pop_size:

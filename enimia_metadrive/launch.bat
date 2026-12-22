@@ -101,6 +101,8 @@ if "%LATEST_CKPT%"=="" (
     goto menu
 )
 for %%d in ("%LATEST_CKPT%") do set "RUN_DIR=%%~dpd"
+rem Strip trailing backslash so it doesn't escape the closing quote
+set "RUN_DIR=%RUN_DIR:~0,-1%"
 echo.
 echo Resuming from newest checkpoint:
 echo   %LATEST_CKPT%
@@ -111,8 +113,8 @@ echo.
 python -m evo.run_live --resume "%LATEST_CKPT%" --pop-size %POP% --generations %GENS% --out-dir "%RUN_DIR%" --open-browser
 echo.
 echo Run saved in: %RUN_DIR%
-echo   History   : %RUN_DIR%history.csv
-echo   Checkpoint: %RUN_DIR%best_checkpoint.npz
+echo   History   : %RUN_DIR%\history.csv
+echo   Checkpoint: %RUN_DIR%\best_checkpoint.npz
 pause
 goto menu
 
