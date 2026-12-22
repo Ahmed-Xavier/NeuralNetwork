@@ -78,7 +78,7 @@ exit /b 0
 :evo_live_new
 call :ask_evo_params
 call :make_timestamp
-set "RUN_DIR=evo\runs\%RUN_TS%"
+set "RUN_DIR=%~dp0evo\runs\%RUN_TS%"
 echo.
 echo Starting new evolution run with live viewer...
 echo   Run folder : %RUN_DIR%
@@ -119,7 +119,7 @@ goto menu
 :evo_headless
 call :ask_evo_params
 call :make_timestamp
-set "RUN_DIR=evo\runs\%RUN_TS%"
+set "RUN_DIR=%~dp0evo\runs\%RUN_TS%"
 echo.
 echo Starting headless evolution (no viewer)...
 echo   Run folder : %RUN_DIR%

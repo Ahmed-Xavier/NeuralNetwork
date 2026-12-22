@@ -9,7 +9,7 @@ from typing import Any, Dict
 class EvoConfig:
     # Population / parallelism
     pop_size: int = 12
-    track: str = "autonomous_challenge"
+    track: str = "silesia_ring"
     seed: int = 42
 
     # Camera (rendered offscreen directly at cam_w x cam_h, then top rows cropped)
