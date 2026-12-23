@@ -1,0 +1,49 @@
+{
+  "pop_size": 10,
+  "track": "silesia_ring",
+  "seed": 42,
+  "cam_w": 64,
+  "cam_h": 64,
+  "crop_top": 16,
+  "cam_offset": [
+    0.0,
+    0.8,
+    1.8
+  ],
+  "cam_hpr": [
+    0.0,
+    -14.0,
+    0.0
+  ],
+  "cam_fov": 75.0,
+  "cam_bkg_color": [
+    0.005,
+    0.015,
+    0.005
+  ],
+  "contrast_stretch": true,
+  "num_lasers": 36,
+  "lidar_distance": 50.0,
+  "max_speed_km_h": 20.0,
+  "speed_kp": 0.08,
+  "brake_threshold": 0.5,
+  "max_steps": 1500,
+  "no_progress_seconds": 5.0,
+  "min_progress_m": 0.5,
+  "physics_steps_per_env_step": 0.1,
+  "conv1_filters": 4,
+  "conv2_filters": 6,
+  "hidden_dim": 16,
+  "generations": 100,
+  "sigma_min": 0.005,
+  "sigma_max": 0.25,
+  "sigma_decay": 0.85,
+  "stall_patience": 5,
+  "sigma_max_floor": 0.02,
+  "out_dir": "C:\\My files\\Neural Network\\enimia_metadrive\\evo\\runs\\2026-12-23_01-40-57",
+  "spawn_track_objects": false,
+  "map_region_size": 512,
+  "show_terrain": false,
+  "show_skybox": false,
+  "msaa_samples": 0
+}

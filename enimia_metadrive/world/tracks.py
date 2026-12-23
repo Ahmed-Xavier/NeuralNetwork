@@ -136,6 +136,10 @@ def single_direction_roads():
 def env_config(track, **extra):
     single_direction_roads()
     fb = _ring_fit_blocks(track) if track["name"] == "silesia_ring" else fillet_blocks(track)
+    if track["name"] == "silesia_ring":
+        # FirstPGBlock has a fixed 10 m entrance; its exit road must extend
+        # beyond that entrance to keep the following blocks attached forward.
+        fb["first_length"] = max(fb["first_length"], 12.0)
     cfg = dict(
         map_config=dict(type="pg_map_file", config=copy.deepcopy(fb["blocks"]), lane_width=track["width"], lane_num=1,
                         exit_length=fb["first_length"], start_position=fb["start"]),
